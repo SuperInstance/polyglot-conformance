@@ -13,8 +13,12 @@
 edition = "2021"
 rust-version = "1.70"
 name = "polyglot-conformance"
-version = "0.1.0"
+version = "0.1.1"
 build = false
+exclude = [
+    "target-msrv/",
+    "target/",
+]
 publish = true
 autolib = false
 autobins = false
@@ -62,6 +66,10 @@ path = "tests/golden.rs"
 [[test]]
 name = "kill"
 path = "tests/kill.rs"
+
+[[test]]
+name = "refusals"
+path = "tests/refusals.rs"
 
 [[test]]
 name = "representation"

@@ -8,10 +8,10 @@ use polyglot_conformance::corpus::{corpus, corpus_root_hex, CORPUS_FILE};
 use polyglot_conformance::Sha256;
 
 /// The corpus root, pinned.
-const CORPUS_ROOT: &str = "8b7bd38c8b345b58af5153ca480842f0ed78e3ef47e1e9a4bcac977486a33cce";
+const CORPUS_ROOT: &str = "8feaadb070b10cfb4dead87974be22e4f8f649f06a8b74e8efc998064759230a";
 
 /// The SHA-256 of the shipped corpus file, pinned.
-const CORPUS_FILE_SHA256: &str = "316c9391d3d945acebccac7a5caf2cfd391575d7470c26841be90cb8f339b3f6";
+const CORPUS_FILE_SHA256: &str = "0b37d8434dbeaf9443561b8bee3cc7938541702945095ffc355369b8b54304f2";
 
 /// (id, subject hex, canonical hex, state hash hex), pinned.
 const VECTORS: &[(&str, &str, &str, &str)] = &[

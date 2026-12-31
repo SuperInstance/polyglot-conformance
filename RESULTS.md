@@ -444,3 +444,112 @@ Toolchains: stable cargo 1.99.1 / rustc 1.99.1; MSRV cargo 1.70.0 / rustc
   bytes, and therefore outside any full-state verification.
 - The vacuity audit covers this crate's own constraints. It says nothing
   about constraints in other crates.
+
+## 0.1.1 — contract defects, refusal vectors, size ceiling
+
+This section records the 0.1.1 fix. The frozen kill above is unchanged.
+The 0.1.0 golden root and file digest stay in the section above as the
+0.1.0 pins. They are not the 0.1.1 pins.
+
+### What changed
+
+1. `docs/CONFORMANCE-CONTRACT.md` §5.1 no longer says a plain `JSON.parse`
+   can read the corpus. `i64::MAX` is not a safe double; `JSON.parse`
+   accepts a duplicate key; `JSON.parse` cannot refuse the literal `1.0`.
+   A JavaScript leg must use a strict source-preserving reader: number
+   literals from source text via `BigInt(literal)`, duplicate keys refused
+   while reading, and any literal containing `.`, `e` or `E` refused.
+2. The corpus now carries nine refusal vectors. A conforming reader must
+   refuse each one with the named fault. The accepting vectors are
+   unchanged.
+3. The contract documents a maximum canonical state size of 16 MiB.
+   wasm32 addresses at most 4 GiB. The reader refuses a longer byte string
+   with `StateTooLarge`.
+
+### [measured] Refusal vectors
+
+`tests/refusals.rs` asserts each shipped refusal is refused with the named
+fault, and that every accepting vector still decodes.
+
+| id | reader | fault |
+|---|---|---|
+| `refusal/non-minimal-varint` | canonical | `LengthOverflow` |
+| `refusal/wrong-field-order` | canonical | `UnorderedNames` |
+| `refusal/duplicate-field` | canonical | `UnorderedNames` |
+| `refusal/duplicate-json-key` | json | `Malformed` |
+| `refusal/duplicate-map-key` | canonical | `UnorderedMapKeys` |
+| `refusal/float-literal` | json | `FloatNotPermitted` |
+| `refusal/trailing-bytes` | canonical | `TrailingBytes` |
+| `refusal/unordered-set` | canonical | `UnorderedSetElements` |
+| `refusal/unordered-map` | canonical | `UnorderedMapKeys` |
+
+The non-minimal-varint input writes the subject length as LEB128 `8a 00`
+where the eight-byte little-endian length belongs. PCON1 has no varint
+length. The strict reader refuses that byte string; it does not accept a
+second length encoding.
+
+### [measured] 0.1.1 golden values
+
+Pinned from the regenerated corpus on 2026-12-30. The accepting vectors'
+canonical bytes and state hashes are the same seven values pinned above.
+The root moved because the root now covers the refusal vectors as well.
+
+| what | value |
+|---|---|
+| corpus root | `8feaadb070b10cfb4dead87974be22e4f8f649f06a8b74e8efc998064759230a` |
+| SHA-256 of the shipped corpus file | `0b37d8434dbeaf9443561b8bee3cc7938541702945095ffc355369b8b54304f2` |
+| accepting vectors | 7 |
+| refusal vectors | 9 |
+| maximum canonical state size | 16 MiB |
+
+Two emissions of the corpus were byte-identical, and the shipped file
+equals the emitted file.
+
+### [measured] Cross-language parity
+
+`research/nightshift/DETERMINISM-ISLAND-CROSS-SUBSTRATE.md` measured the
+0.1.0 identity path on three substrates: Rust native x86_64, the same
+crate compiled to `wasm32-unknown-unknown` and run in V8, and an
+independent JavaScript leg written from the contract. All three reproduced
+the seven accepting vectors, the 0.1.0 root, and the 0.1.0 corpus-file
+digest, and all three agreed on a 16-case refusal battery.
+
+Cross-language parity is therefore **[measured]** for Rust ↔ JavaScript
+and Rust ↔ wasm32, on that 0.1.0 corpus. This 0.1.1 write did not re-run
+the JavaScript leg or the wasm32 leg. The new refusal vectors and the new
+root are pinned here for the next substrate run. GPU agreement stays
+unverified.
+
+### [measured] 0.1.1 test counts
+
+`cargo test` (stable: cargo 1.99.1 / rustc 1.99.1) — **57 tests, 0 failed,
+0 ignored**:
+
+| target | tests |
+|---|---|
+| `src/lib.rs` unit tests | 0 |
+| `tests/corpus.rs` | 7 |
+| `tests/determinism.rs` | 6 |
+| `tests/golden.rs` | 4 |
+| `tests/kill.rs` | 8 |
+| `tests/refusals.rs` | 4 |
+| `tests/representation.rs` | 7 |
+| `tests/roundtrip.rs` | 6 |
+| `tests/vacuity.rs` | 12 |
+| doctests | 3 |
+| **total** | **57** |
+
+The same 57 pass under MSRV cargo 1.70.0.
+
+### [measured] 0.1.1 gates
+
+| gate | command | result |
+|---|---|---|
+| tests (stable) | `cargo test --offline --locked` | PASS — 57 tests, 0 failed |
+| tests (MSRV) | `cargo +1.70.0 test --offline` | PASS — 57 tests, 0 failed |
+| lock integrity | `Cargo.lock` moved aside for the MSRV run, then restored | PASS — sha256 `68080f69b6fad776b8fa1528fda4c8847e4dddbf16d0c2c90f9615a0490b5273` BEFORE == AFTER |
+| clippy (stable) | `cargo clippy --offline --locked --all-targets -- -D warnings` | PASS — 0 warnings |
+| clippy (CI drift) | `cargo +1.101.0 clippy --offline --locked --all-targets -- -D warnings` | PASS — 0 warnings |
+| formatting | `cargo fmt --check` | PASS — no diff |
+
+This write did not publish the crate.

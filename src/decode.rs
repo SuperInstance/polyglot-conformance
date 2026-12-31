@@ -7,6 +7,16 @@ use crate::error::DecodeError;
 use crate::state::{FieldMap, SubjectState};
 use crate::value::{is_printable_ascii_bytes, Value};
 
+/// Largest canonical encoding a conforming reader must accept.
+///
+/// WebAssembly 32-bit addresses at most 4 GiB, and its `usize` is 32 bits,
+/// so a length at or above 4 GiB cannot be held. The ceiling below is
+/// 16 MiB: far under that capacity, large enough for every corpus vector,
+/// and small enough that a reader on every target substrate can refuse an
+/// oversized state before allocating it. A byte string longer than this is
+/// refused with [`DecodeError::StateTooLarge`].
+pub const MAX_STATE_BYTES: usize = 16 * 1024 * 1024;
+
 /// Reads a canonical encoding back into a state.
 ///
 /// The reader is strict: it refuses any byte string the encoder would not
@@ -18,6 +28,9 @@ use crate::value::{is_printable_ascii_bytes, Value};
 /// The returned state carries an empty context: context fields are never
 /// written down, so there is nothing to read back.
 pub fn decode_state(bytes: &[u8]) -> Result<SubjectState, DecodeError> {
+    if bytes.len() > MAX_STATE_BYTES {
+        return Err(DecodeError::StateTooLarge);
+    }
     let mut pos = 0usize;
     if bytes.len() < MAGIC.len() + 1 {
         return Err(DecodeError::Truncated);

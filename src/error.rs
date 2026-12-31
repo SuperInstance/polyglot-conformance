@@ -107,6 +107,12 @@ pub enum DecodeError {
     /// The keys of a map were not in strictly ascending order, or one
     /// repeated.
     UnorderedMapKeys,
+    /// The byte string is longer than the documented maximum state size.
+    ///
+    /// wasm32 addresses at most 4 GiB and holds lengths in a 32-bit
+    /// `usize`. The contract sets a smaller ceiling so every target
+    /// substrate can hold the bytes: see [`crate::decode::MAX_STATE_BYTES`].
+    StateTooLarge,
 }
 
 impl fmt::Display for DecodeError {
@@ -130,6 +136,9 @@ impl fmt::Display for DecodeError {
                 "not a canonical encoding: set elements are not ascending"
             }
             DecodeError::UnorderedMapKeys => "not a canonical encoding: map keys are not ascending",
+            DecodeError::StateTooLarge => {
+                "not a canonical encoding: the state exceeds the maximum size"
+            }
         };
         f.write_str(s)
     }

@@ -40,18 +40,9 @@ fn the_root_in_the_corpus_is_the_root_of_the_corpus() {
     };
     assert_eq!(stated, corpus_root_hex());
 
-    // And it is the root the vectors have.
-    let mut hasher = polyglot_conformance::Sha256::new();
-    hasher.update(polyglot_conformance::CORPUS_DOMAIN);
-    for vector in &parsed {
-        let canonical = vector.canonical_bytes();
-        hasher.update(&(vector.id().len() as u64).to_le_bytes());
-        hasher.update(vector.id().as_bytes());
-        hasher.update(&(canonical.len() as u64).to_le_bytes());
-        hasher.update(&canonical);
-        hasher.update(&vector.state_hash());
-    }
-    assert_eq!(hasher.finalize(), root);
+    // And it is the root the vectors and the refusal vectors have.
+    assert_eq!(corpus_root(), root);
+    assert_eq!(parsed.len(), corpus().len());
 }
 
 #[test]

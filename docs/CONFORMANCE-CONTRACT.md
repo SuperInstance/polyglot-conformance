@@ -37,7 +37,15 @@ specifies.
 
 ## 3. The canonical encoding
 
-All lengths are unsigned 64-bit integers, little-endian.
+All lengths are unsigned 64-bit integers, little-endian. A length is
+exactly eight bytes. It is not a varint, and a non-minimal length encoding
+is not a second legal form of the same length.
+
+A conforming reader refuses a canonical encoding longer than
+**16 MiB** (`16777216` bytes). WebAssembly 32-bit addresses at most 4 GiB
+and stores lengths in a 32-bit `usize`, so a state at or above 4 GiB cannot
+be held there. 16 MiB is the documented ceiling below that capacity: every
+target substrate can hold it, and every corpus vector is far smaller.
 
 ```
 canonical_bytes := MAGIC VERSION SUBJECT FIELD_COUNT ( FIELD )*
@@ -144,7 +152,10 @@ A conforming reader accepts **only** canonical bytes. It must reject:
 - field names that are not strictly ascending, or that repeat;
 - set elements that are not strictly ascending, or that repeat;
 - map keys that are not strictly ascending, or that repeat;
-- an unknown value tag.
+- an unknown value tag;
+- a byte string longer than 16 MiB;
+- a length written in any form other than the eight-byte little-endian
+  integer, including a non-minimal varint.
 
 Rejecting a non-canonical encoding is the point. It is what makes "one
 state, one byte string" true, and it is what stops a reader from quietly
@@ -159,7 +170,8 @@ subset below.
 {
   "format": "polyglot-conformance/corpus/v1",
   "root": "<hex>",
-  "vectors": [ <vector>, ... ]
+  "vectors": [ <vector>, ... ],
+  "refusals": [ <refusal>, ... ]
 }
 ```
 
@@ -206,6 +218,48 @@ the identity fields, the set elements and the map keys itself; the file
 happens to be written in sorted order, and an implementation that relies on
 that is not conforming.
 
+The corpus is readable only by a **source-preserving** reader. A reader
+that first turns the file into host values and then inspects those values
+cannot enforce this subset. In particular, a JavaScript `JSON.parse` is
+not a conforming corpus reader: see §5.1.
+
+### 4.3 Refusal vectors
+
+The `refusals` array is part of the corpus. Each entry is a non-canonical
+input that a conforming reader **must refuse**:
+
+```
+{
+  "id": "<ascii name>",
+  "reader": "canonical" | "json",
+  "input": "<hex of canonical bytes, or JSON text>",
+  "fault": "<fault name>"
+}
+```
+
+`reader` names which strict reader must refuse the input. `canonical`
+means the PCON1 byte reader. `json` means the source-preserving JSON
+reader. `fault` is the fault name that reader produces. A reader that
+accepts the input, or that refuses it under a different name, has not
+conformed.
+
+The shipped refusal vectors cover at least:
+
+| id | what a conforming reader must refuse |
+|---|---|
+| `refusal/non-minimal-varint` | a subject length written as a non-minimal LEB128 varint instead of eight little-endian bytes |
+| `refusal/wrong-field-order` | identity fields that are not strictly ascending |
+| `refusal/duplicate-field` | the same identity field name twice |
+| `refusal/duplicate-json-key` | a JSON object that repeats a key |
+| `refusal/duplicate-map-key` | the same map key twice |
+| `refusal/float-literal` | the JSON literal `1.0` |
+| `refusal/trailing-bytes` | bytes after the last field |
+| `refusal/unordered-set` | set elements that are not strictly ascending |
+| `refusal/unordered-map` | map keys that are not strictly ascending |
+
+An implementation that reproduces every accepting vector and accepts any
+refusal vector has not conformed.
+
 ### 4.2 The corpus root
 
 ```
@@ -215,8 +269,17 @@ corpus_root = SHA-256(
          u64le  len(id)          id bytes
          || u64le  len(canonical) canonical bytes
          || state_hash (32 bytes)
+    || for each refusal, in the order they appear in the file:
+         u64le  len(id)       id bytes
+         || u64le  len(reader) reader bytes
+         || u64le  len(input)  input bytes
+         || u64le  len(fault)  fault bytes
 )
 ```
+
+For a `canonical` refusal, `input bytes` are the decoded bytes, not the
+hex text. For a `json` refusal, `input bytes` are the UTF-8 of the JSON
+text.
 
 The root lets a leg check it has the right corpus with one comparison,
 without having to trust that every vector arrived intact.
@@ -229,26 +292,50 @@ An implementation conforms when, for **every** vector in the corpus:
 2. the canonical bytes it produces equal the vector's `canonical`, byte for
    byte;
 3. the state hash it computes equals the vector's `state_hash`;
-4. and the corpus root it computes equals the corpus's `root`.
+4. and the corpus root it computes equals the corpus's `root`;
+5. and, for every refusal vector, the named reader refuses the input and
+   produces the stated fault.
 
-An implementation that reproduces the corpus but whose reader accepts
-non-canonical bytes has not conformed: it will accept two byte strings for
-one state, and the guarantee it claims does not hold.
+An implementation that reproduces the accepting vectors but whose reader
+accepts non-canonical bytes has not conformed: it will accept two byte
+strings for one state, and the guarantee it claims does not hold.
 
 ### 5.1 Notes for specific substrates
 
-- **TypeScript / JavaScript.** `JSON.parse` gives every number as a double.
-  The corpus keeps its integers inside the range a double holds exactly, so
-  a plain `JSON.parse` is enough to *read* the corpus. For general input,
-  use `BigInt` and refuse anything that is not an integer: `BigInt` throws
-  on `"1.5"`, which is the behaviour this contract wants.
+- **TypeScript / JavaScript.** A plain `JSON.parse` is not enough to read
+  the corpus, and it is not a conforming reader. Three failures are
+  enough to rule it out:
+  1. `v1/extremes` carries `i64::MAX` = `9223372036854775807`, which is
+     not a safe double. `JSON.parse` yields `9223372036854776000`. A
+     later `BigInt` conversion of that double cannot recover the integer,
+     and the golden bytes will not match.
+  2. `JSON.parse('{"a":1,"a":2}')` returns `{"a":2}` and raises nothing,
+     so a `JSON.parse` leg cannot enforce §4.1's ban on a repeated key.
+  3. `JSON.parse` turns the literal `1.0` into the number `1`. After that
+     conversion, `1.0` and `1` are the same value, so the §3.3 refusal of
+     `1.0` cannot be implemented.
+
+  A conforming JavaScript leg uses a **strict source-preserving reader**:
+  - read each number from the source text, not from a parsed double;
+  - accept a number only when the source literal matches §3.3, then take
+    the integer with `BigInt(literal)` and refuse it when it is outside
+    the signed 64-bit range;
+  - refuse any literal that contains `.`, `e` or `E`, and refuse `+5`,
+    `007`, `-0` and the empty literal;
+  - track keys while reading an object and refuse a repeated key before
+    the object is built;
+  - refuse `null` wherever the corpus subset does not use it.
+
+  The corpus is deliberately readable only by such a reader. That is a
+  property of the corpus, and the refusal vectors pin it.
 - **C.** Use `int64_t` and `uint64_t`. The integer encoding is two's
   complement little-endian, which is what every practical C implementation
   uses; write the bytes explicitly rather than casting a pointer, so the
   output does not depend on the host's endianness.
 - **WebAssembly.** `i64` is available in WebAssembly 32-bit. Read lengths
   as `u64` and use `BigInt` in JavaScript only where the host language
-  forces it.
+  forces it. A wasm32 module addresses at most 4 GiB; refuse a canonical
+  encoding longer than 16 MiB, which is the contract ceiling in §3.
 - **GPU kernels.** The integer-determinism island this contract sits on
   says that integer arithmetic is reproducible where floating-point
   accumulation is not. The canonical encoding is integer-only for the same

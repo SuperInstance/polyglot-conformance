@@ -84,8 +84,11 @@ pub mod json;
 pub mod state;
 pub mod value;
 
-pub use corpus::{corpus, corpus_root, emit_corpus_json, CorpusVector, CORPUS_FILE};
-pub use decode::decode_state;
+pub use corpus::{
+    corpus, corpus_root, emit_corpus_json, observe_refusal, refusal_corpus, CorpusVector,
+    RefusalVector, CORPUS_FILE,
+};
+pub use decode::{decode_state, MAX_STATE_BYTES};
 pub use encode::{
     canonical_bytes, hex, hex_bytes, state_hash, state_hash_of_bytes, CORPUS_DOMAIN,
     FORMAT_VERSION, MAGIC, STATE_DOMAIN,

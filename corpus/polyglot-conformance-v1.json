@@ -1,6 +1,6 @@
 {
   "format": "polyglot-conformance/corpus/v1",
-  "root": "8b7bd38c8b345b58af5153ca480842f0ed78e3ef47e1e9a4bcac977486a33cce",
+  "root": "8feaadb070b10cfb4dead87974be22e4f8f649f06a8b74e8efc998064759230a",
   "vectors": [
     {
       "id": "v1/minimal",
@@ -206,6 +206,62 @@
       },
       "canonical": "50434f4e31012000000000000000a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5010000000000000004000000000000006b696e640404000000000000006e6f6465",
       "state_hash": "7ccabc3ca049269113e3568aea27b99a1c9ef69c19e2605e845681f632a8269c"
+    }
+  ],
+  "refusals": [
+    {
+      "id": "refusal/non-minimal-varint",
+      "reader": "canonical",
+      "input": "50434f4e31018a006167656e742d303030310100000000000000010000000000000076010700000000000000",
+      "fault": "LengthOverflow"
+    },
+    {
+      "id": "refusal/wrong-field-order",
+      "reader": "canonical",
+      "input": "50434f4e31010a000000000000006167656e742d303030310200000000000000010000000000000062010700000000000000010000000000000061010700000000000000",
+      "fault": "UnorderedNames"
+    },
+    {
+      "id": "refusal/duplicate-field",
+      "reader": "canonical",
+      "input": "50434f4e31010a000000000000006167656e742d303030310200000000000000010000000000000061010700000000000000010000000000000061010800000000000000",
+      "fault": "UnorderedNames"
+    },
+    {
+      "id": "refusal/duplicate-json-key",
+      "reader": "json",
+      "input": "{\"a\":1,\"a\":2}",
+      "fault": "Malformed"
+    },
+    {
+      "id": "refusal/duplicate-map-key",
+      "reader": "canonical",
+      "input": "50434f4e31010a000000000000006167656e742d30303031010000000000000001000000000000006d070200000000000000010000000000000061010100000000000000010000000000000061010200000000000000",
+      "fault": "UnorderedMapKeys"
+    },
+    {
+      "id": "refusal/float-literal",
+      "reader": "json",
+      "input": "1.0",
+      "fault": "FloatNotPermitted"
+    },
+    {
+      "id": "refusal/trailing-bytes",
+      "reader": "canonical",
+      "input": "50434f4e31010a000000000000006167656e742d30303031010000000000000001000000000000007601070000000000000000",
+      "fault": "TrailingBytes"
+    },
+    {
+      "id": "refusal/unordered-set",
+      "reader": "canonical",
+      "input": "50434f4e31010a000000000000006167656e742d3030303101000000000000000100000000000000730602000000000000000401000000000000006204010000000000000061",
+      "fault": "UnorderedSetElements"
+    },
+    {
+      "id": "refusal/unordered-map",
+      "reader": "canonical",
+      "input": "50434f4e31010a000000000000006167656e742d30303031010000000000000001000000000000006d070200000000000000010000000000000062010100000000000000010000000000000061010200000000000000",
+      "fault": "UnorderedMapKeys"
     }
   ]
 }
